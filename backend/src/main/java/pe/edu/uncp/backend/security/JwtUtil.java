@@ -19,23 +19,28 @@ public class JwtUtil {
         this.expiration = expiration;
     }
 
-    public String generarToken(String username) {
+    /** rol: "ADMIN" o "ESTUDIANTE" */
+    public String generarToken(String username, String rol) {
         return Jwts.builder()
                 .subject(username)
+                .claim("rol", rol)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + expiration))
                 .signWith(key)
                 .compact();
     }
 
-    public String obtenerUsername(String token) {
-        return Jwts.parser().verifyWith(key).build()
-                .parseSignedClaims(token).getPayload().getSubject();
+    private Claims claims(String token) {
+        return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
     }
+
+    public String obtenerUsername(String token) { return claims(token).getSubject(); }
+
+    public String obtenerRol(String token) { return claims(token).get("rol", String.class); }
 
     public boolean esValido(String token) {
         try {
-            Jwts.parser().verifyWith(key).build().parseSignedClaims(token);
+            claims(token);
             return true;
         } catch (JwtException | IllegalArgumentException e) {
             return false;

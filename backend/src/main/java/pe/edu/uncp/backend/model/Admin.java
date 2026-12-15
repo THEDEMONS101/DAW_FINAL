@@ -3,8 +3,8 @@ package pe.edu.uncp.backend.model;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "usuarios")
-public class Usuario {
+@Table(name = "admins")
+public class Admin {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     @Column(unique = true, nullable = false)
@@ -12,7 +12,7 @@ public class Usuario {
     @Column(nullable = false)
     private String password;
 
-    public Usuario() {}
+    public Admin() {}
     public Long getId() { return id; }
     public String getUsername() { return username; }
     public void setUsername(String u) { this.username = u; }

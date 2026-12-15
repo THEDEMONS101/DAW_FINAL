@@ -1,122 +1,155 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api";
+import { cerrarSesion, esAdmin, getRol, getUsername } from "../auth";
+import logo from "../assets/logo-uncp.png";
+import StudentModal from "../components/StudentModal";
+import ConfirmModal from "../components/ConfirmModal";
+import Toast from "../components/Toast";
+import { IconSearch, IconPlus, IconEdit, IconTrash, IconLogout, IconUsers, IconBook, IconShield, IconLock } from "../components/Icons";
 
-const vacio = { codigo: "", dni: "", nombres: "", apellidos: "", correo: "", carreraProfesional: "" };
+const iniciales = (e) => `${e.nombres?.[0] || ""}${e.apellidos?.[0] || ""}`.toUpperCase();
 
 export default function Students() {
   const [lista, setLista] = useState([]);
-  const [form, setForm] = useState(vacio);
-  const [editId, setEditId] = useState(null);
-  const [msg, setMsg] = useState({ tipo: "", texto: "" });
+  const [busqueda, setBusqueda] = useState("");
+  const [modal, setModal] = useState({ abierto: false, estudiante: null });
+  const [errorModal, setErrorModal] = useState("");
+  const [aEliminar, setAEliminar] = useState(null);
+  const [toast, setToast] = useState(null);
   const navigate = useNavigate();
+  const admin = esAdmin();
+
+  const avisar = (tipo, texto) => {
+    setToast({ tipo, texto });
+    setTimeout(() => setToast(null), 3000);
+  };
 
   const cargar = async () => {
     try {
       const { data } = await api.get("/students");
       setLista(data);
     } catch {
-      setMsg({ tipo: "error", texto: "No se pudo cargar la lista" });
+      avisar("error", "No se pudo cargar la lista de estudiantes");
     }
   };
 
   useEffect(() => { cargar(); }, []);
 
-  const cambiar = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+  const filtrada = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    if (!q) return lista;
+    return lista.filter((e) =>
+      [e.codigo, e.dni, e.nombres, e.apellidos, e.correo, e.carreraProfesional]
+        .some((v) => (v || "").toLowerCase().includes(q)));
+  }, [lista, busqueda]);
 
-  const guardar = async (e) => {
-    e.preventDefault();
+  const carreras = new Set(lista.map((e) => e.carreraProfesional)).size;
+
+  const abrirNuevo = () => { setErrorModal(""); setModal({ abierto: true, estudiante: null }); };
+  const abrirEditar = (e) => { setErrorModal(""); setModal({ abierto: true, estudiante: e }); };
+  const cerrarModal = () => setModal({ abierto: false, estudiante: null });
+
+  const guardar = async (form) => {
     try {
-      if (editId) {
-        await api.put(`/students/${editId}`, form);
-        setMsg({ tipo: "ok", texto: "Estudiante actualizado" });
+      if (modal.estudiante?.id) {
+        await api.put(`/students/${modal.estudiante.id}`, form);
+        avisar("ok", "Estudiante actualizado correctamente");
       } else {
         await api.post("/students", form);
-        setMsg({ tipo: "ok", texto: "Estudiante registrado" });
+        avisar("ok", "Estudiante registrado correctamente");
       }
-      setForm(vacio);
-      setEditId(null);
+      cerrarModal();
       cargar();
     } catch (err) {
-      setMsg({ tipo: "error", texto: err.response?.data?.error || "Error al guardar" });
+      setErrorModal(err.response?.data?.error || "No se pudo guardar el estudiante");
     }
   };
 
-  const editar = (est) => {
-    setEditId(est.id);
-    setForm({
-      codigo: est.codigo, dni: est.dni, nombres: est.nombres,
-      apellidos: est.apellidos, correo: est.correo, carreraProfesional: est.carreraProfesional,
-    });
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const eliminar = async (id) => {
-    if (!window.confirm("¿Eliminar este estudiante?")) return;
+  const eliminar = async () => {
     try {
-      await api.delete(`/students/${id}`);
-      setMsg({ tipo: "ok", texto: "Estudiante eliminado" });
+      await api.delete(`/students/${aEliminar.id}`);
+      avisar("ok", "Estudiante eliminado");
+      setAEliminar(null);
       cargar();
-    } catch {
-      setMsg({ tipo: "error", texto: "No se pudo eliminar" });
+    } catch (err) {
+      setAEliminar(null);
+      avisar("error", err.response?.status === 403 ? "No tienes permisos para eliminar" : "No se pudo eliminar");
     }
   };
 
-  const cancelar = () => { setForm(vacio); setEditId(null); };
-
-  const salir = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("username");
-    navigate("/login");
-  };
+  const salir = () => { cerrarSesion(); navigate("/login"); };
 
   return (
-    <>
+    <div className="app">
       <header className="topbar">
-        <strong>Gestión de Estudiantes</strong>
-        <div>
-          <span className="user">👤 {localStorage.getItem("username")}</span>
-          <button className="btn" onClick={salir}>Cerrar sesión</button>
+        <div className="topbar-brand">
+          <img src={logo} alt="UNCP" />
+          <div>
+            <strong>Sistema de Estudiantes</strong>
+            <span>Facultad de Ingeniería de Sistemas · UNCP</span>
+          </div>
+        </div>
+        <div className="topbar-user">
+          <div className="user-chip">
+            <span className="avatar sm">{getUsername()[0]?.toUpperCase()}</span>
+            <div>
+              <b>{getUsername()}</b>
+              <span className={`badge ${admin ? "gold" : "blue"}`}>{admin ? "Administrador" : "Estudiante"}</span>
+            </div>
+          </div>
+          <button className="btn ghost" onClick={salir}><IconLogout /> <span className="hide-sm">Salir</span></button>
         </div>
       </header>
 
       <main className="container">
-        <section className="card">
-          <h2>{editId ? "Editar estudiante" : "Registrar estudiante"}</h2>
-          <form className="grid" onSubmit={guardar}>
-            <input name="codigo" placeholder="Código" value={form.codigo} onChange={cambiar} required />
-            <input name="dni" placeholder="DNI (8 dígitos)" maxLength={8} value={form.dni} onChange={cambiar} required />
-            <input name="nombres" placeholder="Nombres" value={form.nombres} onChange={cambiar} required />
-            <input name="apellidos" placeholder="Apellidos" value={form.apellidos} onChange={cambiar} required />
-            <input name="correo" type="email" placeholder="Correo electrónico" value={form.correo} onChange={cambiar} required />
-            <input name="carreraProfesional" placeholder="Carrera profesional" value={form.carreraProfesional} onChange={cambiar} required />
-            <div className="actions">
-              <button className="btn primary" type="submit">{editId ? "Actualizar" : "Registrar"}</button>
-              {editId && <button type="button" className="btn" onClick={cancelar}>Cancelar</button>}
-            </div>
-          </form>
-          {msg.texto && <div className={`alert ${msg.tipo}`}>{msg.texto}</div>}
+        <section className="stats">
+          <div className="stat"><span className="stat-icon"><IconUsers /></span><div><b>{lista.length}</b><small>Estudiantes registrados</small></div></div>
+          <div className="stat"><span className="stat-icon"><IconBook /></span><div><b>{carreras}</b><small>Carreras profesionales</small></div></div>
+          <div className="stat"><span className="stat-icon"><IconShield /></span><div><b>{getRol() === "ADMIN" ? "Admin" : "Estudiante"}</b><small>{admin ? "Puedes crear, editar y eliminar" : "Puedes crear y editar"}</small></div></div>
         </section>
 
         <section className="card">
-          <h2>Lista de estudiantes ({lista.length})</h2>
+          <div className="toolbar">
+            <div className="search">
+              <IconSearch />
+              <input placeholder="Buscar por nombre, código, DNI, correo..." value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+            </div>
+            <button className="btn primary" onClick={abrirNuevo}><IconPlus /> Nuevo estudiante</button>
+          </div>
+
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Código</th><th>DNI</th><th>Nombres</th><th>Apellidos</th>
-                  <th>Correo</th><th>Carrera</th><th>Acciones</th>
+                  <th>Estudiante</th><th>Código</th><th>DNI</th><th>Correo</th><th>Carrera</th><th className="right">Acciones</th>
                 </tr>
               </thead>
               <tbody>
-                {lista.length === 0 && <tr><td colSpan="7" className="vacio">Sin registros</td></tr>}
-                {lista.map((s) => (
+                {filtrada.length === 0 && (
+                  <tr><td colSpan="6" className="vacio">{lista.length === 0 ? "Aún no hay estudiantes registrados" : "Sin resultados para tu búsqueda"}</td></tr>
+                )}
+                {filtrada.map((s) => (
                   <tr key={s.id}>
-                    <td>{s.codigo}</td><td>{s.dni}</td><td>{s.nombres}</td><td>{s.apellidos}</td>
-                    <td>{s.correo}</td><td>{s.carreraProfesional}</td>
-                    <td className="acc">
-                      <button className="btn sm" onClick={() => editar(s)}>Editar</button>
-                      <button className="btn sm danger" onClick={() => eliminar(s.id)}>Eliminar</button>
+                    <td data-label="Estudiante">
+                      <div className="person">
+                        <span className="avatar">{iniciales(s)}</span>
+                        <div><b>{s.nombres}</b><small>{s.apellidos}</small></div>
+                      </div>
+                    </td>
+                    <td data-label="Código">{s.codigo}</td>
+                    <td data-label="DNI">{s.dni}</td>
+                    <td data-label="Correo">{s.correo}</td>
+                    <td data-label="Carrera"><span className="badge soft">{s.carreraProfesional}</span></td>
+                    <td data-label="Acciones" className="right">
+                      <div className="row-actions">
+                        <button className="btn sm" onClick={() => abrirEditar(s)}><IconEdit /> Editar</button>
+                        {admin ? (
+                          <button className="btn sm danger" onClick={() => setAEliminar(s)}><IconTrash /> Eliminar</button>
+                        ) : (
+                          <span className="locked" title="Solo los administradores pueden eliminar"><IconLock /></span>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -125,6 +158,13 @@ export default function Students() {
           </div>
         </section>
       </main>
-    </>
+
+      <footer className="footer">© 2026 Universidad Nacional del Centro del Perú · Facultad de Ingeniería de Sistemas · Huancayo</footer>
+
+      <StudentModal key={modal.estudiante?.id ?? (modal.abierto ? "nuevo" : "cerrado")}
+        abierto={modal.abierto} estudiante={modal.estudiante} onClose={cerrarModal} onSave={guardar} error={errorModal} />
+      <ConfirmModal estudiante={aEliminar} onCancel={() => setAEliminar(null)} onConfirm={eliminar} />
+      <Toast toast={toast} />
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 import axios from "axios";
+import { cerrarSesion } from "./auth";
 
 const api = axios.create({ baseURL: "http://localhost:8080" });
 
@@ -9,13 +10,12 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Si el token expiró o es inválido, cierra sesión
+// Token vencido o inválido: cerrar sesión
 api.interceptors.response.use(
   (r) => r,
   (error) => {
     if (error.response?.status === 401 && localStorage.getItem("token")) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("username");
+      cerrarSesion();
       window.location.href = "/login";
     }
     return Promise.reject(error);
