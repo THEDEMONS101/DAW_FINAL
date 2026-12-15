@@ -15,7 +15,7 @@ Sistema web para la gestión de estudiantes con autenticación mediante **JWT** 
 
 | Capa | Tecnología |
 |---|---|
-| Backend | Java 17, Spring Boot 3, Spring Security, Spring Data JPA |
+| Backend | Java 25, Spring Boot 3, Spring Security, Spring Data JPA |
 | Base de datos | MySQL (XAMPP) |
 | Autenticación | JWT (jjwt) + BCrypt para contraseñas |
 | Frontend | React 18 (Vite), React Router, Axios, HTML, CSS y JavaScript |
@@ -24,7 +24,7 @@ Sistema web para la gestión de estudiantes con autenticación mediante **JWT** 
 
 ## 2. Requisitos
 
-- JDK 17 o superior
+- JDK 25 o superior
 - Node.js 18 o superior
 - XAMPP con **MySQL encendido** (puerto 3306, usuario `root` sin contraseña)
 
@@ -75,7 +75,7 @@ Existen **dos tipos de cuenta**, guardadas en **tablas distintas** de MySQL:
 1. El registro público (`POST /register`) **solo crea cuentas de tipo ESTUDIANTE**. Nadie puede volverse administrador desde la web; el administrador inicial lo genera el sistema.
 2. El login busca primero en `admins` y luego en `usuarios`; el rol se incluye dentro del token JWT.
 3. La restricción de eliminar se aplica **en el backend** (`DELETE /students/**` exige rol ADMIN), no solo en la pantalla. Aunque un estudiante intente llamar a la API directamente, recibe **403**.
-4. En el frontend, el estudiante ve un candado 🔒 en lugar del botón "Eliminar".
+4. En el frontend, el estudiante ve un candado en lugar del botón "Eliminar".
 5. Los nombres de usuario son únicos entre ambas tablas.
 
 ### Flujo de autenticación
